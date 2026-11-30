@@ -118,20 +118,20 @@
 
                     <!-- ===== MANUAL ITEM - NEW ===== -->
                     <div class="manual-box">
-                      <b>➕ Manual Item (Menu se bahar wali cheez)</b>
-                      <input id="manualName" placeholder="Naam: e.g. Kabli Palao + Extra Piece">
+                      <b>➕ Manual Item (Custom Item Not in Menu)</b>
+                      <input id="manualName" placeholder="Item Name: e.g. Kabli Palao + Extra Piece">
                       <div class="manual-row">
                         <input id="manualPrice" type="number" placeholder="Price: e.g. 900" min="0">
                         <input id="manualQty" type="number" value="1" min="1" placeholder="Qty">
                       </div>
                       <select id="manualSize">
                         <option value="Full">Full Plate</option>
-                        <option value="Half">Half Plate (Price aadhi ho jayegi)</option>
-                        <option value="Extra">Extra Piece / Extra Gosht</option>
+                        <option value="Half">Half Plate (Price will be half)</option>
+                        <option value="Extra">Extra Piece / Extra Meat</option>
                         <option value="Normal">Normal</option>
                       </select>
-                      <button type="button" class="manual-btn" onclick="addManualItem()">Bill me Add Karo</button>
-                      <p style="font-size:11px;color:#666;margin-top:6px;">Example: Kabli Palao 600 + Extra Piece 300 = 900 likho, Full select karo.</p>
+                      <button type="button" class="manual-btn" onclick="addManualItem()">Add to Bill</button>
+                      <p style="font-size:11px;color:#666;margin-top:6px;">Example: Kabli Palao 600 + Extra Piece 300 = Enter 900, Select Full.</p>
                     </div>
 
                     <div id="cartItems" class="cart-items"></div>
@@ -201,7 +201,7 @@
     <script src="app.js"></script>
     <script src="pos.js"></script>
     <script>
-    // ===== MANUAL ITEM LOGIC =====
+    // ===== MANUAL ITEM LOGIC - ALL MESSAGES IN ENGLISH =====
     window.addManualItem = function(){
       const nameEl = document.getElementById("manualName");
       const priceEl = document.getElementById("manualPrice");
@@ -211,21 +211,19 @@
       let price = priceEl ? parseFloat(priceEl.value) : NaN;
       let qty = qtyEl ? parseInt(qtyEl.value) : 1;
       let size = sizeEl ? sizeEl.value : "Full";
-      if(!name){ alert("Bhai Naam to likho! e.g. Kabli Palao + Extra Piece"); return; }
-      if(!price || price <= 0){ alert("Price likho! e.g. 900"); return; }
+      if(!name){ alert("Please enter item name! e.g. Kabli Palao + Extra Piece"); return; }
+      if(!price || price <= 0){ alert("Please enter price! e.g. 900"); return; }
       if(!qty || qty < 1) qty = 1;
-      // Half ho to price aadhi
+      // If Half is selected, price becomes half
       let finalPrice = price;
       if(size === "Half") finalPrice = price / 2;
       let fullName = name + " (" + size + ")";
-      // pos.js wala cart use karo
       if(typeof window.cart === "undefined" || !Array.isArray(window.cart)) window.cart = [];
       if(typeof cart !== "undefined" && Array.isArray(cart)){
         cart.push({ name: fullName, price: finalPrice, qty: qty, quantity: qty, variant: size, size: size, is_manual: true });
       } else {
         window.cart.push({ name: fullName, price: finalPrice, qty: qty, quantity: qty, variant: size, size: size, is_manual: true });
       }
-      // Cart refresh - jo function pos.js me hai usko call karo
       if(typeof window.renderCart === "function") window.renderCart();
       if(typeof window.updateCart === "function") window.updateCart();
       if(typeof window.renderCartItems === "function") window.renderCartItems();
@@ -233,7 +231,6 @@
       if(typeof window.updateTotals === "function") window.updateTotals();
       if(typeof renderCart === "function") renderCart();
       if(typeof updateCart === "function") updateCart();
-      // Agar koi function na mile to page ka cart display force update ke liye event bhejo
       document.dispatchEvent(new Event("cartUpdated"));
       if(nameEl) nameEl.value = "";
       if(priceEl) priceEl.value = "";
