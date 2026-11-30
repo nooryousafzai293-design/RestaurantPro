@@ -8,6 +8,13 @@
     <style>
         html { visibility: hidden; }
         html.auth-ready { visibility: visible; }
+        /* MANUAL ITEM BOX */
+        .manual-box { background: #fff3cd; border: 1px dashed #e6a800; border-radius: 10px; padding: 12px; margin: 12px 0; }
+        .manual-box b { font-size: 14px; }
+        .manual-box input, .manual-box select { width: 100%; padding: 9px; border: 1px solid #ddd; border-radius: 8px; font-size: 14px; margin-top: 6px; outline: none; }
+        .manual-row { display: flex; gap: 8px; }
+        .manual-row input, .manual-row select { flex: 1; }
+        .manual-btn { width: 100%; margin-top: 8px; padding: 11px; background: #28a745; color: #fff; border: none; border-radius: 8px; font-weight: 700; cursor: pointer; font-size: 14px; }
     </style>
     <script>
         const AUTH_URL = "https://ryixnwawmtglcibjmhjh.supabase.co";
@@ -108,6 +115,25 @@
                 </section>
                 <section class="cart-panel">
                     <div class="cart-header"><div><h2>Current Order</h2><p id="cartItemCount">0 items</p></div><button type="button" class="clear-cart" onclick="clearCart()">Clear</button></div>
+
+                    <!-- ===== MANUAL ITEM - NEW ===== -->
+                    <div class="manual-box">
+                      <b>➕ Manual Item (Menu se bahar wali cheez)</b>
+                      <input id="manualName" placeholder="Naam: e.g. Kabli Palao + Extra Piece">
+                      <div class="manual-row">
+                        <input id="manualPrice" type="number" placeholder="Price: e.g. 900" min="0">
+                        <input id="manualQty" type="number" value="1" min="1" placeholder="Qty">
+                      </div>
+                      <select id="manualSize">
+                        <option value="Full">Full Plate</option>
+                        <option value="Half">Half Plate (Price aadhi ho jayegi)</option>
+                        <option value="Extra">Extra Piece / Extra Gosht</option>
+                        <option value="Normal">Normal</option>
+                      </select>
+                      <button type="button" class="manual-btn" onclick="addManualItem()">Bill me Add Karo</button>
+                      <p style="font-size:11px;color:#666;margin-top:6px;">Example: Kabli Palao 600 + Extra Piece 300 = 900 likho, Full select karo.</p>
+                    </div>
+
                     <div id="cartItems" class="cart-items"></div>
                     <div class="bill-summary">
                         <div class="summary-row"><span>Subtotal</span><strong id="subtotal">Rs. 0</strong></div>
@@ -126,17 +152,11 @@
     <div id="priceModal" class="modal"><div class="price-modal-box"><div class="modal-header"><div><h2>Select Option</h2><p id="priceModalFoodName">Select size or quantity.</p></div><button type="button" class="modal-close" onclick="closePriceModal()">×</button></div><div id="priceOptions" class="price-options"></div></div></div>
     <div id="printBillArea" style="display:none;"></div>
 
-    <!-- ===== THERMAL BILL - 1 PAGE ONLY - Chota, Beech Me ===== -->
     <style>
     #printBillArea{ display:none; font-family:'Courier New', monospace; }
     @media print {
       @page { size: 58mm auto; margin: 0; }
-      html, body{
-        margin:0 !important; padding:0 !important;
-        width:58mm !important; height:auto !important;
-        overflow:hidden !important; background:#fff !important;
-      }
-      /* FIX: visibility nahi, display:none - taake 4 khaali pages na banein */
+      html, body{ margin:0 !important; padding:0 !important; width:58mm !important; height:auto !important; overflow:hidden !important; background:#fff !important; }
       body * { display:none !important; }
       #printBillArea, #printBillArea * { display:block !important; }
       #printBillArea table { display:table !important; width:100% !important; }
@@ -144,15 +164,7 @@
       #printBillArea td { display:table-cell !important; }
       #printBillArea img { display:block !important; }
       #printBillArea br, #printBillArea small { display:inline !important; }
-      #printBillArea {
-        position: absolute !important;
-        left: 50% !important; top: 0 !important;
-        transform: translateX(-50%) !important;
-        width: 52mm !important; max-width: 52mm !important;
-        margin: 0 auto !important; padding: 3mm 2mm !important;
-        font-family: 'Courier New', monospace;
-        font-size: 11px; line-height: 1.35; color: #000; background: #fff; text-align:center;
-      }
+      #printBillArea { position: absolute !important; left: 50% !important; top: 0 !important; transform: translateX(-50%) !important; width: 52mm !important; max-width: 52mm !important; margin: 0 auto !important; padding: 3mm 2mm !important; font-family: 'Courier New', monospace; font-size: 11px; line-height: 1.35; color: #000; background: #fff; text-align:center; }
       #printBillArea h2 { text-align:center; margin:2px 0 0 0; font-size:16px; font-weight:900; line-height:1.1; }
       #printBillArea .r-logo { width:45px; height:45px; border-radius:50%; object-fit:cover; margin:0 auto 3px auto; }
       #printBillArea .r-center { text-align:center; }
@@ -189,7 +201,46 @@
     <script src="app.js"></script>
     <script src="pos.js"></script>
     <script>
-    // ===== DYNAMIC BILL - Name + Logo Optional - ALL ENGLISH =====
+    // ===== MANUAL ITEM LOGIC =====
+    window.addManualItem = function(){
+      const nameEl = document.getElementById("manualName");
+      const priceEl = document.getElementById("manualPrice");
+      const qtyEl = document.getElementById("manualQty");
+      const sizeEl = document.getElementById("manualSize");
+      let name = nameEl ? nameEl.value.trim() : "";
+      let price = priceEl ? parseFloat(priceEl.value) : NaN;
+      let qty = qtyEl ? parseInt(qtyEl.value) : 1;
+      let size = sizeEl ? sizeEl.value : "Full";
+      if(!name){ alert("Bhai Naam to likho! e.g. Kabli Palao + Extra Piece"); return; }
+      if(!price || price <= 0){ alert("Price likho! e.g. 900"); return; }
+      if(!qty || qty < 1) qty = 1;
+      // Half ho to price aadhi
+      let finalPrice = price;
+      if(size === "Half") finalPrice = price / 2;
+      let fullName = name + " (" + size + ")";
+      // pos.js wala cart use karo
+      if(typeof window.cart === "undefined" || !Array.isArray(window.cart)) window.cart = [];
+      if(typeof cart !== "undefined" && Array.isArray(cart)){
+        cart.push({ name: fullName, price: finalPrice, qty: qty, quantity: qty, variant: size, size: size, is_manual: true });
+      } else {
+        window.cart.push({ name: fullName, price: finalPrice, qty: qty, quantity: qty, variant: size, size: size, is_manual: true });
+      }
+      // Cart refresh - jo function pos.js me hai usko call karo
+      if(typeof window.renderCart === "function") window.renderCart();
+      if(typeof window.updateCart === "function") window.updateCart();
+      if(typeof window.renderCartItems === "function") window.renderCartItems();
+      if(typeof window.updateBill === "function") window.updateBill();
+      if(typeof window.updateTotals === "function") window.updateTotals();
+      if(typeof renderCart === "function") renderCart();
+      if(typeof updateCart === "function") updateCart();
+      // Agar koi function na mile to page ka cart display force update ke liye event bhejo
+      document.dispatchEvent(new Event("cartUpdated"));
+      if(nameEl) nameEl.value = "";
+      if(priceEl) priceEl.value = "";
+      if(qtyEl) qtyEl.value = "1";
+      if(sizeEl) sizeEl.value = "Full";
+    };
+    // ===== DYNAMIC BILL =====
     window.printCurrentBill = function(){
       const area = document.getElementById("printBillArea");
       const settings = JSON.parse(localStorage.getItem("restaurantpro_settings") || "{}");
@@ -217,7 +268,7 @@
           const qty = it.qty || it.quantity || 1;
           const price = Number(it.price || it.unit_price || 0);
           const total = qty * price;
-          return `<tr><td>${name} ${variant ? "("+variant+")" : ""}<br><small>${qty} x Rs.${price}</small></td><td class="r-right">Rs.${total}</td></tr>`;
+          return `<tr><td>${name} ${variant && !name.includes(variant) ? "("+variant+")" : ""}<br><small>${qty} x Rs.${price}</small></td><td class="r-right">Rs.${total}</td></tr>`;
         }).join("");
       } else {
         const cartEl = document.getElementById("cartItems");
@@ -262,7 +313,6 @@
       area.style.display = "block";
       setTimeout(()=>{ window.print(); setTimeout(()=>{ area.style.display="none"; }, 500); }, 100);
     };
-    // ===== LOGOUT - ENGLISH ONLY =====
     window.doLogout = async function(){
         if(!confirm("Are you sure you want to logout?")) return;
         try{ await authClient.auth.signOut(); }catch(e){}
