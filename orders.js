@@ -105,7 +105,6 @@ function createOrderRow(order) {
     const paymentName = formatPayment(order.paymentMethod);
     const date = formatDate(order.date);
     const status = String(order.status || "new").toLowerCase();
-    // Kitchen status mapping: pending = New, preparing = Preparing, ready/completed = Ready/Completed
     const statusNames = { new: "New", pending: "New", preparing: "Preparing", ready: "Ready", completed: "Completed" };
     const statusLabel = statusNames[status] || status;
     const statusClass = status === "pending" ? "new" : status;
@@ -172,24 +171,57 @@ function openOrderModal(orderId) {
 function closeOrderModal() { document.getElementById("orderModal").classList.remove("show"); selectedOrder = null; }
 function printSelectedOrder() { if (!selectedOrder) return; printBill(selectedOrder); }
 
-// PRINT BILL - Same as POS Bill + Restaurant Logo / DP
+// PRINT BILL - FIXED: Thermal Receipt 80mm - Same as POS Bill
 function printBill(order) {
     const restName = localStorage.getItem("restaurantpro_restaurant_name") || localStorage.getItem("restaurant_name") || localStorage.getItem("restaurantName") || "RestaurantPro";
     const restLogo = localStorage.getItem("restaurantpro_restaurant_logo") || localStorage.getItem("restaurant_logo") || localStorage.getItem("restaurantpro_logo") || localStorage.getItem("restaurantLogo") || "";
     const restPhone = localStorage.getItem("restaurantpro_restaurant_phone") || localStorage.getItem("restaurant_phone") || "";
     const restAddress = localStorage.getItem("restaurantpro_restaurant_address") || localStorage.getItem("restaurant_address") || "";
-    // Try settings object also
     let settingsLogo = "";
     try{ const s = JSON.parse(localStorage.getItem("restaurantpro_settings") || localStorage.getItem("settings") || "{}"); settingsLogo = s.logo || s.restaurantLogo || s.image || ""; if(s.name && restName==="RestaurantPro") restName = s.name; }catch(e){}
     const finalLogo = restLogo || settingsLogo;
     const paymentNames = { cash: "Cash", card: "Card", online: "Online Payment" };
     let itemsHTML = "";
     order.items.forEach(function (item) {
-        itemsHTML += `<tr><td>${escapeHTML(item.name)}<br><small>${escapeHTML(item.optionName||"")} × ${item.quantity||item.qty||1}</small></td><td>Rs. ${(item.price * (item.quantity||item.qty||1)).toLocaleString()}</td></tr>`;
+        const qty = item.quantity||item.qty||1;
+        itemsHTML += `<tr><td>${escapeHTML(item.name)}<br><small>${escapeHTML(item.optionName||"")} x ${qty}</small></td><td>Rs. ${(item.price * qty).toLocaleString()}</td></tr>`;
     });
-    const billWindow = window.open("", "_blank", "width=450,height=700");
+    const billWindow = window.open("", "_blank", "width=400,height=650");
     if (!billWindow) { alert("Please allow pop-ups to print the bill."); return; }
-    billWindow.document.write(`<!DOCTYPE html><html><head><title>${restName} Bill</title><style>*{box-sizing:border-box}body{font-family:Arial,sans-serif;width:380px;margin:0 auto;padding:20px;color:#222;font-size:13px}.logo-wrap{text-align:center;margin-bottom:8px}.logo-wrap img{width:70px;height:70px;object-fit:cover;border-radius:50%;border:2px solid #eee}.restaurant-name{text-align:center;font-size:22px;font-weight:bold;margin-bottom:4px}.restaurant-subtitle{text-align:center;color:#777;font-size:11px;margin-bottom:15px}.line{border-top:1px dashed #999;margin:12px 0}.info{font-size:11px;line-height:1.7}table{width:100%;border-collapse:collapse;margin-top:12px}th{text-align:left;border-bottom:1px solid #222;padding:6px 0}td{padding:7px 0;vertical-align:top}td:last-child,th:last-child{text-align:right}small{color:#777;font-size:10px}.total{display:flex;justify-content:space-between;padding:5px 0}.grand{border-top:1px solid #222;padding-top:10px;margin-top:5px;font-size:18px;font-weight:bold}.thank{text-align:center;margin-top:25px;color:#555;font-size:12px}@media print{body{width:100%}}</style></head><body>${finalLogo ? `<div class="logo-wrap"><img src="${finalLogo}" /></div>` : `<div class="logo-wrap" style="font-size:40px;">🍽️</div>`}<div class="restaurant-name">${restName}</div><div class="restaurant-subtitle">Restaurant Management ${restPhone ? "<br>"+restPhone : ""} ${restAddress ? "<br>"+restAddress : ""}</div><div class="line"></div><div class="info"><strong>Order:</strong> ${escapeHTML(order.orderNumber)}<br><strong>Date:</strong> ${formatDate(order.date)}<br><strong>Type:</strong> ${formatOrderType(order.orderType)}${order.tableNumber ? `<br><strong>Table:</strong> ${escapeHTML(order.tableNumber)}` : ""}${order.customerName ? `<br><strong>Customer:</strong> ${escapeHTML(order.customerName)}` : ""}${order.customerPhone ? `<br><strong>Phone:</strong> ${escapeHTML(order.customerPhone)}` : ""}</div><div class="line"></div><table><thead><tr><th>Item</th><th>Amount</th></tr></thead><tbody>${itemsHTML}</tbody></table><div class="line"></div><div class="total"><span>Subtotal</span><strong>${formatMoney(order.subtotal)}</strong></div>${Number(order.discount) > 0 ? `<div class="total"><span>Discount</span><strong>- ${formatMoney(order.discount)}</strong></div>` : ""}${Number(order.taxAmount) > 0 ? `<div class="total"><span>Tax</span><strong>${formatMoney(order.taxAmount)}</strong></div>` : ""}<div class="total grand"><span>TOTAL</span><strong>${formatMoney(order.grandTotal)}</strong></div><div class="total"><span>Payment</span><strong>${paymentNames[order.paymentMethod] || order.paymentMethod}</strong></div><div class="thank">Thank You! Visit Again<br>Please come again.</div></body></html>`);
+    billWindow.document.write(`<!DOCTYPE html><html><head><title>${restName} Bill</title><style>
+      @page{ size:80mm auto; margin:0; }
+      *{box-sizing:border-box}
+      body{font-family:'Courier New',monospace;width:300px;margin:0 auto;padding:8px;color:#000;font-size:12px}
+      .logo-wrap{text-align:center;margin-bottom:4px}.logo-wrap img{width:60px;height:60px;object-fit:cover;border-radius:50%}
+      .restaurant-name{text-align:center;font-size:18px;font-weight:bold;margin:2px 0}
+      .restaurant-subtitle{text-align:center;color:#333;font-size:10px;line-height:1.4;margin-bottom:8px}
+      .line{border-top:1px dashed #000;margin:8px 0}
+      .info{font-size:11px;line-height:1.6}
+      table{width:100%;border-collapse:collapse;margin-top:8px}
+      th{text-align:left;border-bottom:1px solid #000;padding:4px 0;font-size:11px}
+      td{padding:5px 0;vertical-align:top;font-size:11px}
+      td:last-child,th:last-child{text-align:right}
+      small{color:#333;font-size:10px}
+      .total{display:flex;justify-content:space-between;padding:4px 0;font-size:12px}
+      .grand{border-top:1px solid #000;padding-top:8px;margin-top:4px;font-size:16px;font-weight:bold}
+      .thank{text-align:center;margin-top:16px;color:#000;font-size:11px;line-height:1.5}
+      @media print{ body{width:100%;padding:0} }
+    </style></head><body>
+      ${finalLogo ? `<div class="logo-wrap"><img src="${finalLogo}" /></div>` : `<div class="logo-wrap" style="font-size:32px;">🍽️</div>`}
+      <div class="restaurant-name">${restName}</div>
+      <div class="restaurant-subtitle">Restaurant Management ${restPhone ? "<br>"+restPhone : ""} ${restAddress ? "<br>"+restAddress : ""}</div>
+      <div class="line"></div>
+      <div class="info"><strong>Order:</strong> ${escapeHTML(order.orderNumber)}<br><strong>Date:</strong> ${formatDate(order.date)}<br><strong>Type:</strong> ${formatOrderType(order.orderType)}${order.tableNumber ? `<br><strong>Table:</strong> ${escapeHTML(order.tableNumber)}` : ""}${order.customerName ? `<br><strong>Customer:</strong> ${escapeHTML(order.customerName)}` : ""}${order.customerPhone ? `<br><strong>Phone:</strong> ${escapeHTML(order.customerPhone)}` : ""}</div>
+      <div class="line"></div>
+      <table><thead><tr><th>Item</th><th>Amount</th></tr></thead><tbody>${itemsHTML}</tbody></table>
+      <div class="line"></div>
+      <div class="total"><span>Subtotal</span><strong>${formatMoney(order.subtotal)}</strong></div>
+      ${Number(order.discount) > 0 ? `<div class="total"><span>Discount</span><strong>- ${formatMoney(order.discount)}</strong></div>` : ""}
+      ${Number(order.taxAmount) > 0 ? `<div class="total"><span>Tax</span><strong>${formatMoney(order.taxAmount)}</strong></div>` : ""}
+      <div class="total grand"><span>TOTAL</span><strong>${formatMoney(order.grandTotal)}</strong></div>
+      <div class="total"><span>Payment</span><strong>${paymentNames[order.paymentMethod] || order.paymentMethod}</strong></div>
+      <div class="thank">Thank You! Visit Again<br>Please come again.</div>
+    </body></html>`);
     billWindow.document.close();
     billWindow.focus();
     setTimeout(function () { billWindow.print(); }, 300);
