@@ -1,4 +1,4 @@
-// POS - FIXED - Menu from Supabase
+// POS - FIXED - Menu from Supabase + Dual Save (Supabase + Local)
 const SUPABASE_URL = "https://ryixnwawmtglcibjmhjh.supabase.co";
 const SUPABASE_KEY = "sb_publishable_zcD4aBCDk1yz8RFD1JoBqA_aToCuo7k";
 let supabaseClient = null;
@@ -12,6 +12,7 @@ let allFoods = [];
 let allCategories = [];
 let selectedCategory = "all";
 let cart = [];
+window.cart = cart;
 let selectedPayment = "cash";
 let pendingFood = null;
 
@@ -21,6 +22,8 @@ document.addEventListener("DOMContentLoaded", async () => {
   await loadPOSData();
   setupPOSListeners();
 });
+
+function syncWindowCart(){ window.cart = cart; }
 
 function setupPOSListeners(){
   const search = document.getElementById("posSearch");
@@ -93,10 +96,7 @@ function openPriceModal(foodId){
   const opts = food.options || [];
   document.getElementById("priceModalFoodName").textContent = food.name;
   const box = document.getElementById("priceOptions");
-  if(opts.length===0){
-    addToCart(food, {name:"Standard", price:0});
-    return;
-  }
+  if(opts.length===0){ addToCart(food, {name:"Standard", price:0}); return; }
   if(opts.length===1){ addToCart(food, opts[0]); return; }
   box.innerHTML = opts.map(o=>`<button class="price-option-btn" onclick="selectPriceOption('${o.name}', ${o.price})">${o.name} - Rs. ${Number(o.price).toLocaleString()}</button>`).join("");
   document.getElementById("priceModal").classList.add("show");
@@ -114,35 +114,46 @@ function closePriceModal(){
 function addToCart(food, opt){
   const found = cart.find(i=>i.foodId===food.id && i.variant===opt.name);
   if(found) found.qty++;
-  else cart.push({foodId:food.id, name:food.name, variant:opt.name, price:Number(opt.price), qty:1});
+  else cart.push({foodId:food.id, name:food.name, variant:opt.name, price:Number(opt.price), qty:1, quantity:1});
+  syncWindowCart();
   renderCart();
 }
 
 function renderCart(){
+  // Sync manual items added from pos.html
+  if(window.cart && window.cart !== cart){
+    // Merge manual items that are not in cart
+    window.cart.forEach(function(it){
+      if(!cart.includes(it)) cart.push(it);
+    });
+    window.cart = cart;
+  }
   const box = document.getElementById("cartItems");
-  document.getElementById("cartItemCount").textContent = cart.reduce((s,i)=>s+i.qty,0) + " items";
+  document.getElementById("cartItemCount").textContent = cart.reduce((s,i)=>s+(i.qty||i.quantity||1),0) + " items";
   if(cart.length===0){ box.innerHTML = `<p style="text-align:center;color:#999;padding:20px">Cart is empty</p>`; updateBill(); return; }
   box.innerHTML = cart.map((item,idx)=>`
     <div class="cart-item">
-      <div><strong>${item.name}</strong><br><small>${item.variant} - Rs. ${item.price}</small></div>
+      <div><strong>${item.name}</strong><br><small>${item.variant||""} - Rs. ${item.price}</small></div>
       <div class="qty-controls">
-        <button onclick="changeQty(${idx},-1)">-</button><span>${item.qty}</span><button onclick="changeQty(${idx},1)">+</button>
+        <button onclick="changeQty(${idx},-1)">-</button><span>${item.qty||item.quantity||1}</span><button onclick="changeQty(${idx},1)">+</button>
       </div>
-      <strong>Rs. ${(item.price*item.qty).toLocaleString()}</strong>
+      <strong>Rs. ${((item.price*(item.qty||item.quantity||1))).toLocaleString()}</strong>
       <button onclick="removeCartItem(${idx})">×</button>
     </div>`).join("");
   updateBill();
 }
 function changeQty(idx, d){
-  cart[idx].qty += d;
+  cart[idx].qty = (cart[idx].qty||cart[idx].quantity||1) + d;
+  cart[idx].quantity = cart[idx].qty;
   if(cart[idx].qty<=0) cart.splice(idx,1);
+  syncWindowCart();
   renderCart();
 }
-function removeCartItem(idx){ cart.splice(idx,1); renderCart(); }
-function clearCart(){ cart=[]; renderCart(); }
+function removeCartItem(idx){ cart.splice(idx,1); syncWindowCart(); renderCart(); }
+function clearCart(){ cart=[]; window.cart = cart; renderCart(); }
 
 function updateBill(){
-  const sub = cart.reduce((s,i)=>s+i.price*i.qty,0);
+  const sub = cart.reduce((s,i)=>s+i.price*(i.qty||i.quantity||1),0);
   const disc = Number(document.getElementById("discount")?.value || 0);
   const taxRate = Number(document.getElementById("taxRate")?.value || 0);
   const taxAmt = (sub - disc) * taxRate / 100;
@@ -158,21 +169,59 @@ async function completeOrder(){
   if(!confirm("Are you sure you want to complete this order?")) return;
   const rid = getRestaurantId();
   const {sub, disc, taxAmt, grand} = updateBill();
+  const orderTypeVal = document.getElementById("orderType").value;
+  const custName = document.getElementById("customerName").value || "Walk-in";
+  const custPhone = document.getElementById("customerPhone").value || null;
+  const tableNo = document.getElementById("tableNumber").value || null;
+  const orderNumber = "ORD-" + Date.now().toString().slice(-6);
+  const nowISO = new Date().toISOString();
+
+  // Items in both formats for compatibility
+  const cartForSupabase = cart.map(i=>({ foodId: i.foodId||null, name: i.name, variant: i.variant||"", price: Number(i.price), qty: (i.qty||i.quantity||1), quantity: (i.qty||i.quantity||1) }));
+
   const orderData = {
     restaurant_id: rid,
-    order_type: document.getElementById("orderType").value,
-    table_no: document.getElementById("tableNumber").value || null,
-    customer_name: document.getElementById("customerName").value || "Walk-in",
-    customer_phone: document.getElementById("customerPhone").value || null,
-    items: cart,
+    order_type: orderTypeVal,
+    table_no: tableNo,
+    customer_name: custName,
+    customer_phone: custPhone,
+    items: cartForSupabase,
     subtotal: sub, discount: disc, tax: taxAmt, total: grand,
     payment_method: selectedPayment,
     status: "pending",
-    created_at: new Date().toISOString()
+    created_at: nowISO
   };
   const { error } = await supabaseClient.from("orders").insert([orderData]);
   if(error){ alert("Order could not be saved: " + error.message); return; }
-  // Print bill first, then clear cart
+
+  // ALSO SAVE TO LOCALSTORAGE - So Orders page + Reports can see it instantly
+  try{
+    const localOrder = {
+      id: "local_" + Date.now(),
+      orderNumber: orderNumber,
+      customerName: custName,
+      customerPhone: custPhone || "",
+      orderType: orderTypeVal,
+      tableNumber: tableNo || "",
+      items: cart.map(i=>({ name: i.name, optionName: i.variant||"", price: Number(i.price), quantity: (i.qty||i.quantity||1), qty: (i.qty||i.quantity||1) })),
+      subtotal: sub,
+      discount: disc,
+      taxAmount: taxAmt,
+      taxRate: Number(document.getElementById("taxRate")?.value || 0),
+      grandTotal: grand,
+      total: grand,
+      paymentMethod: selectedPayment,
+      payment_method: selectedPayment,
+      status: "pending",
+      date: nowISO,
+      created_at: nowISO,
+      createdAt: nowISO
+    };
+    const existing = JSON.parse(localStorage.getItem("restaurantpro_orders") || "[]");
+    existing.unshift(localOrder);
+    localStorage.setItem("restaurantpro_orders", JSON.stringify(existing));
+  }catch(e){ console.log("Local save failed", e); }
+
   printCurrentBill(orderData);
   alert("Order Completed! Sent to Kitchen. Total: Rs. " + Math.round(grand).toLocaleString());
   clearCart();
@@ -180,7 +229,6 @@ async function completeOrder(){
   document.getElementById("customerPhone").value="";
 }
 
-// PRINT - Only bill will print, not full page - ENGLISH
 function printCurrentBill(lastOrder){
   const order = lastOrder || {
     customer_name: document.getElementById("customerName")?.value || "Walk-in",
@@ -191,8 +239,8 @@ function printCurrentBill(lastOrder){
   if(cart.length===0 && !lastOrder){ alert("Please add items first"); return; }
   const {sub, disc, taxAmt, grand} = updateBill();
   const itemsHtml = cart.map(i=>`
-    <tr><td>${i.name} (${i.variant})<br><small>${i.qty} x Rs.${i.price}</small></td>
-    <td style="text-align:right">Rs.${(i.price*i.qty).toLocaleString()}</td></tr>`).join("");
+    <tr><td>${i.name} (${i.variant||""})<br><small>${i.qty||i.quantity||1} x Rs.${i.price}</small></td>
+    <td style="text-align:right">Rs.${(i.price*(i.qty||i.quantity||1)).toLocaleString()}</td></tr>`).join("");
   const billHtml = `
     <h2>RestaurantPro</h2>
     <p>Restaurant Management</p>
@@ -224,7 +272,6 @@ function printCurrentBill(lastOrder){
   setTimeout(()=> window.print(), 200);
 }
 
-// LOGOUT - ENGLISH ONLY
 async function doLogout(){
   if(!confirm("Are you sure you want to logout?")) return;
   try{ await supabaseClient.auth.signOut(); }catch(e){ console.log(e); }
