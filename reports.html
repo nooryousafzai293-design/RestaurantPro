@@ -20,7 +20,6 @@
     </style>
 </head>
 <body>
-    <!-- SIDEBAR -->
     <aside class="sidebar">
         <div class="brand">
             <div class="brand-logo">🍽️</div>
@@ -42,9 +41,7 @@
         <div class="sidebar-footer"><strong>RestaurantPro</strong><small>Version 1.0</small></div>
     </aside>
 
-    <!-- MAIN CONTENT -->
     <main class="main-content">
-        <!-- HEADER -->
         <header class="page-header">
             <div><h1>Reports</h1><p>View your restaurant sales, expenses and performance.</p></div>
             <div class="header-user">
@@ -54,9 +51,7 @@
             </div>
         </header>
 
-        <!-- REPORT CONTENT - YEHI HISSA PDF ME JAYEGA -->
         <section class="reports-content" id="reportArea">
-            <!-- FILTER -->
             <div class="reports-filter-card">
                 <div><h2>Report Period</h2><p>Select the period you want to analyze.</p></div>
                 <div class="report-period-buttons">
@@ -68,7 +63,6 @@
                 </div>
             </div>
 
-            <!-- SUMMARY CARDS -->
             <div class="report-summary-grid">
                 <div class="report-summary-card"><div class="report-summary-icon">💵</div><div><span>Total Sales</span><strong id="reportSales">Rs. 0</strong></div></div>
                 <div class="report-summary-card"><div class="report-summary-icon">🧾</div><div><span>Total Orders</span><strong id="reportOrders">0</strong></div></div>
@@ -76,9 +70,7 @@
                 <div class="report-summary-card"><div class="report-summary-icon">📈</div><div><span>Net Profit</span><strong id="reportProfit">Rs. 0</strong></div></div>
             </div>
 
-            <!-- REPORT PANELS -->
             <div class="reports-grid">
-                <!-- SALES REPORT -->
                 <div class="report-panel">
                     <div class="report-panel-header"><div><h2>Sales Overview</h2><p>Sales performance for the selected period.</p></div></div>
                     <div class="sales-overview">
@@ -87,7 +79,6 @@
                     </div>
                     <div class="sales-chart"><div class="chart-title">Daily Sales</div><div id="salesChart" class="chart-bars"></div></div>
                 </div>
-                <!-- EXPENSE REPORT -->
                 <div class="report-panel">
                     <div class="report-panel-header"><div><h2>Expense Breakdown</h2><p>Expenses by category.</p></div></div>
                     <div id="expenseBreakdown" class="expense-breakdown"></div>
@@ -95,14 +86,12 @@
                 </div>
             </div>
 
-            <!-- TOP ITEMS -->
             <div class="report-panel top-items-panel">
                 <div class="report-panel-header"><div><h2>Top Selling Items</h2><p>Best performing menu items.</p></div></div>
                 <div id="topItems" class="top-items-list"></div>
             </div>
         </section>
 
-        <!-- ACTIONS -->
         <div class="reports-actions">
             <button type="button" onclick="downloadReportPDF()" class="download-pdf-button">📥 Download Report PDF</button>
             <button type="button" onclick="shareReportWhatsApp()" class="share-wa-button">📤 Share on WhatsApp</button>
@@ -113,48 +102,75 @@
     <script src="reports.js"></script>
     <script src="app.js"></script>
     <script>
-    // Print - purana wala
-    function printReport(){ window.print(); }
+    // Print - ONLY Report Area will print, Sidebar will NOT print
+    function printReport(){
+        const element = document.getElementById("reportArea");
+        if(!element){ alert("Report not found."); return; }
+        const activeBtn = document.querySelector(".period-button.active");
+        const period = activeBtn ? activeBtn.textContent.trim() : "Report";
+        const restName = localStorage.getItem("restaurantpro_restaurant_name") || "RestaurantPro";
+        const printWindow = window.open("", "_blank");
+        if(!printWindow){ alert("Please allow popups to print the report."); return; }
+        const styles = Array.from(document.querySelectorAll('link[rel="stylesheet"]')).map(l => '<link rel="stylesheet" href="' + l.href + '">').join("");
+        printWindow.document.write(`
+            <html><head><title>${restName} - ${period} Report</title>${styles}
+            <style>
+              body{ background:#fff !important; margin:0; padding:20px; font-family:Arial, sans-serif; }
+              .reports-filter-card button{ border:1px solid #ddd; padding:6px 12px; border-radius:20px; background:#fff; }
+              .reports-filter-card .period-button.active{ background:#e85b22; color:#fff; }
+              .report-summary-grid{ display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin:16px 0; }
+              .report-summary-card{ border:1px solid #eee; border-radius:10px; padding:16px; display:flex; gap:10px; align-items:center; }
+              .reports-grid{ display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+              .report-panel{ border:1px solid #eee; border-radius:10px; padding:16px; margin-bottom:16px; }
+              @media print{ body{ padding:0; } }
+            </style></head>
+            <body>
+              <h2 style="text-align:center;margin:0;">${restName}</h2>
+              <p style="text-align:center;color:#666;margin:4px 0 16px 0;">${period} Report - ${new Date().toLocaleDateString("en-PK")}</p>
+              ${element.innerHTML}
+            </body></html>
+        `);
+        printWindow.document.close();
+        setTimeout(function(){ printWindow.focus(); printWindow.print(); }, 500);
+    }
 
-    // Download PDF - poori report PDF ban jayegi
+    // Download PDF - Clean A4 PDF, White Background, Only Report Area
     function downloadReportPDF(){
         const element = document.getElementById("reportArea");
         if(!element) return alert("Report not found.");
         const activeBtn = document.querySelector(".period-button.active");
         const period = activeBtn ? activeBtn.textContent.trim() : "Report";
         const fileName = "RestaurantPro-" + period.replace(/\s+/g,"-") + "-" + new Date().toISOString().slice(0,10) + ".pdf";
+        const clone = element.cloneNode(true);
+        clone.style.background = "#ffffff";
+        clone.style.padding = "15px";
         const opt = {
-            margin: [0.4, 0.4, 0.4, 0.4],
+            margin: [0.3, 0.3, 0.3, 0.3],
             filename: fileName,
             image: { type: 'jpeg', quality: 0.98 },
-            html2canvas: { scale: 2, useCORS: true },
+            html2canvas: { scale: 2, useCORS: true, backgroundColor: "#ffffff" },
             jsPDF: { unit: 'in', format: 'a4', orientation: 'portrait' },
             pagebreak: { mode: ['css', 'legacy'] }
         };
-        // Button ko thora disable karo taake double click na ho
         const btn = document.querySelector(".download-pdf-button");
-        const oldText = btn.textContent;
-        btn.textContent = "⏳ Making PDF...";
-        btn.disabled = true;
-        html2pdf().set(opt).from(element).save().then(function(){
-            btn.textContent = oldText;
-            btn.disabled = false;
+        const oldText = btn ? btn.textContent : "";
+        if(btn){ btn.textContent = "Please wait, Making PDF..."; btn.disabled = true; }
+        html2pdf().set(opt).from(clone).save().then(function(){
+            if(btn){ btn.textContent = oldText; btn.disabled = false; }
         }).catch(function(){
-            btn.textContent = oldText;
-            btn.disabled = false;
-            alert("PDF banane me masla aaya, dobara try karein.");
+            if(btn){ btn.textContent = oldText; btn.disabled = false; }
+            alert("Failed to create PDF. Please try again.");
         });
     }
 
-    // Share on WhatsApp - pehle PDF download hogi, phir WhatsApp khulega
+    // Share on WhatsApp - All Text in English
     function shareReportWhatsApp(){
-        // Pehle PDF download kar do, taake user ke paas file aa jaye
         downloadReportPDF();
         setTimeout(function(){
             const sales = document.getElementById("reportSales") ? document.getElementById("reportSales").textContent : "";
             const orders = document.getElementById("reportOrders") ? document.getElementById("reportOrders").textContent : "";
             const profit = document.getElementById("reportProfit") ? document.getElementById("reportProfit").textContent : "";
-            const text = "RestaurantPro Report\nTotal Sales: " + sales + "\nTotal Orders: " + orders + "\nNet Profit: " + profit + "\n\nPDF download ho gayi hai, upar se attach karke bhej dein.";
+            const text = "RestaurantPro Report\nTotal Sales: " + sales + "\nTotal Orders: " + orders + "\nNet Profit: " + profit + "\n\nPDF has been downloaded, please attach and send it.";
             window.open("https://wa.me/?text=" + encodeURIComponent(text), "_blank");
         }, 800);
     }
