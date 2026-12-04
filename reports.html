@@ -6,12 +6,13 @@
     <title>RestaurantPro - Reports</title>
     <link rel="stylesheet" href="style.css">
     <link rel="stylesheet" href="reports.css">
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
     <style>
         .reports-actions{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:20px}
         .download-pdf-button{background:#e85b22;color:#fff;border:none;padding:12px 20px;border-radius:8px;cursor:pointer;font-weight:600;font-size:14px}
         .share-wa-button{background:#25D366;color:#fff;border:none;padding:12px 20px;border-radius:8px;cursor:pointer;font-weight:600;font-size:14px}
         .print-report-button{background:#fff;border:1px solid #ddd;padding:12px 20px;border-radius:8px;cursor:pointer;font-weight:600;font-size:14px}
+        /* Fix for big numbers */
+        .report-summary-card strong, .sales-big-number strong{word-break:break-all;overflow-wrap:anywhere}
         @media print{
             .sidebar,.reports-actions,.page-header .header-user{display:none!important}
             .main-content{margin-left:0!important;width:100%!important}
@@ -120,6 +121,7 @@
               .reports-filter-card .period-button.active{ background:#e85b22; color:#fff; }
               .report-summary-grid{ display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin:16px 0; }
               .report-summary-card{ border:1px solid #eee; border-radius:10px; padding:16px; display:flex; gap:10px; align-items:center; }
+              .report-summary-card strong{ word-break:break-all; }
               .reports-grid{ display:grid; grid-template-columns:1fr 1fr; gap:16px; }
               .report-panel{ border:1px solid #eee; border-radius:10px; padding:16px; margin-bottom:16px; }
               @media print{ body{ padding:0; } }
@@ -134,45 +136,61 @@
         setTimeout(function(){ printWindow.focus(); printWindow.print(); }, 500);
     }
 
-    // Download PDF - Clean A4 PDF, White Background, Only Report Area
+    // Download PDF - FIXED: No more screenshot / small PDF. Clean A4 Report banega.
     function downloadReportPDF(){
-        const element = document.getElementById("reportArea");
-        if(!element) return alert("Report not found.");
+        const sales = document.getElementById("reportSales") ? document.getElementById("reportSales").textContent : "Rs. 0";
+        const orders = document.getElementById("reportOrders") ? document.getElementById("reportOrders").textContent : "0";
+        const expenses = document.getElementById("reportExpenses") ? document.getElementById("reportExpenses").textContent : "Rs. 0";
+        const profit = document.getElementById("reportProfit") ? document.getElementById("reportProfit").textContent : "Rs. 0";
+        const revenue = document.getElementById("salesRevenue") ? document.getElementById("salesRevenue").textContent : sales;
+        const avg = document.getElementById("averageOrder") ? document.getElementById("averageOrder").textContent : "Rs. 0";
         const activeBtn = document.querySelector(".period-button.active");
         const period = activeBtn ? activeBtn.textContent.trim() : "Report";
-        const fileName = "RestaurantPro-" + period.replace(/\s+/g,"-") + "-" + new Date().toISOString().slice(0,10) + ".pdf";
-        const clone = element.cloneNode(true);
-        clone.style.background = "#ffffff";
-        clone.style.padding = "15px";
-        const opt = {
-            margin: [0.3, 0.3, 0.3, 0.3],
-            filename: fileName,
-            image: { type: 'jpeg', quality: 0.98 },
-            html2canvas: { scale: 2, useCORS: true, backgroundColor: "#ffffff" },
-            jsPDF: { unit: 'in', format: 'a4', orientation: 'portrait' },
-            pagebreak: { mode: ['css', 'legacy'] }
-        };
-        const btn = document.querySelector(".download-pdf-button");
-        const oldText = btn ? btn.textContent : "";
-        if(btn){ btn.textContent = "Please wait, Making PDF..."; btn.disabled = true; }
-        html2pdf().set(opt).from(clone).save().then(function(){
-            if(btn){ btn.textContent = oldText; btn.disabled = false; }
-        }).catch(function(){
-            if(btn){ btn.textContent = oldText; btn.disabled = false; }
-            alert("Failed to create PDF. Please try again.");
-        });
+        const restName = localStorage.getItem("restaurantpro_restaurant_name") || "Noor";
+        const topItemsHtml = document.getElementById("topItems") ? document.getElementById("topItems").innerHTML : "";
+        const expenseHtml = document.getElementById("expenseBreakdown") ? document.getElementById("expenseBreakdown").innerHTML : "";
+        const breakdownTotal = document.getElementById("breakdownTotal") ? document.getElementById("breakdownTotal").textContent : expenses;
+
+        const w = window.open("", "_blank");
+        if(!w){ alert("Please allow popups to download PDF."); return; }
+        w.document.write(`
+        <html><head><title>${restName} - ${period} Report</title>
+        <style>
+          body{font-family:Arial,sans-serif;padding:30px;color:#222;max-width:800px;margin:0 auto}
+          h1{text-align:center;margin:0;font-size:28px} p.sub{text-align:center;color:#777}
+          .grid{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:12px;margin:20px 0}
+          .card{border:1px solid #ddd;border-radius:10px;padding:16px;text-align:center}
+          .card span{color:#888;font-size:12px} .card strong{display:block;font-size:17px;margin-top:6px;word-break:break-all;overflow-wrap:anywhere}
+          .box{border:1px solid #ddd;border-radius:10px;padding:16px;margin-bottom:16px}
+          .row{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid #f5f5f5;gap:12px}
+          .row strong{word-break:break-all;text-align:right}
+          @media print{ body{padding:0} }
+        </style></head><body>
+          <h1>${restName}</h1><p class="sub">${period} Report - ${new Date().toLocaleDateString("en-PK")}</p>
+          <div class="grid">
+            <div class="card"><span>Total Sales</span><strong>${sales}</strong></div>
+            <div class="card"><span>Total Orders</span><strong>${orders}</strong></div>
+            <div class="card"><span>Total Expenses</span><strong>${expenses}</strong></div>
+            <div class="card"><span>Net Profit</span><strong>${profit}</strong></div>
+          </div>
+          <div class="box"><h3>Sales Overview</h3><div class="row"><span>Revenue</span><strong>${revenue}</strong></div><div class="row"><span>Average Order</span><strong>${avg}</strong></div></div>
+          <div class="box"><h3>Top Selling Items</h3>${topItemsHtml || "No data"}</div>
+          <div class="box"><h3>Expense Breakdown</h3>${expenseHtml || "No data"}<div class="row"><span><b>Total</b></span><strong>${breakdownTotal}</strong></div></div>
+          <p style="margin-top:30px;text-align:center;color:#777;">Thank You - Generated by RestaurantPro</p>
+        </body></html>
+        `);
+        w.document.close();
+        setTimeout(function(){ w.focus(); w.print(); }, 500);
     }
 
     // Share on WhatsApp - All Text in English
     function shareReportWhatsApp(){
-        downloadReportPDF();
-        setTimeout(function(){
-            const sales = document.getElementById("reportSales") ? document.getElementById("reportSales").textContent : "";
-            const orders = document.getElementById("reportOrders") ? document.getElementById("reportOrders").textContent : "";
-            const profit = document.getElementById("reportProfit") ? document.getElementById("reportProfit").textContent : "";
-            const text = "RestaurantPro Report\nTotal Sales: " + sales + "\nTotal Orders: " + orders + "\nNet Profit: " + profit + "\n\nPDF has been downloaded, please attach and send it.";
-            window.open("https://wa.me/?text=" + encodeURIComponent(text), "_blank");
-        }, 800);
+        const sales = document.getElementById("reportSales") ? document.getElementById("reportSales").textContent : "";
+        const orders = document.getElementById("reportOrders") ? document.getElementById("reportOrders").textContent : "";
+        const profit = document.getElementById("reportProfit") ? document.getElementById("reportProfit").textContent : "";
+        const expenses = document.getElementById("reportExpenses") ? document.getElementById("reportExpenses").textContent : "";
+        const text = "RestaurantPro Report\nTotal Sales: " + sales + "\nTotal Orders: " + orders + "\nTotal Expenses: " + expenses + "\nNet Profit: " + profit + "\n\nPDF download karne ke liye Download Report PDF button dabayen.";
+        window.open("https://wa.me/?text=" + encodeURIComponent(text), "_blank");
     }
     </script>
 </body>
