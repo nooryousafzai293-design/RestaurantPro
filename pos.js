@@ -1,4 +1,4 @@
-// POS - FIXED - Menu from Supabase + Dual Save (Supabase + Local) + Thermal Receipt
+// POS - FIXED - Menu from Supabase + Thermal Receipt 80mm - NO DUPLICATE
 const SUPABASE_URL = "https://ryixnwawmtglcibjmhjh.supabase.co";
 const SUPABASE_KEY = "sb_publishable_zcD4aBCDk1yz8RFD1JoBqA_aToCuo7k";
 let supabaseClient = null;
@@ -41,7 +41,8 @@ function setupPOSListeners(){
   });
   const orderType = document.getElementById("orderType");
   if(orderType) orderType.addEventListener("change", ()=>{
-    document.getElementById("tableField").style.display = orderType.value==="dine-in" ? "block" : "none";
+    const tf = document.getElementById("tableField");
+    if(tf) tf.style.display = orderType.value==="dine-in" ? "block" : "none";
   });
 }
 
@@ -113,7 +114,7 @@ function closePriceModal(){
 
 function addToCart(food, opt){
   const found = cart.find(i=>i.foodId===food.id && i.variant===opt.name);
-  if(found) found.qty++;
+  if(found){ found.qty++; found.quantity = found.qty; }
   else cart.push({foodId:food.id, name:food.name, variant:opt.name, price:Number(opt.price), qty:1, quantity:1});
   syncWindowCart();
   renderCart();
@@ -127,7 +128,9 @@ function renderCart(){
     window.cart = cart;
   }
   const box = document.getElementById("cartItems");
-  document.getElementById("cartItemCount").textContent = cart.reduce((s,i)=>s+(i.qty||i.quantity||1),0) + " items";
+  if(!box) return;
+  const countEl = document.getElementById("cartItemCount");
+  if(countEl) countEl.textContent = cart.reduce((s,i)=>s+(i.qty||i.quantity||1),0) + " items";
   if(cart.length===0){ box.innerHTML = `<p style="text-align:center;color:#999;padding:20px">Cart is empty</p>`; updateBill(); return; }
   box.innerHTML = cart.map((item,idx)=>`
     <div class="cart-item">
@@ -156,9 +159,9 @@ function updateBill(){
   const taxRate = Number(document.getElementById("taxRate")?.value || 0);
   const taxAmt = (sub - disc) * taxRate / 100;
   const grand = sub - disc + taxAmt;
-  document.getElementById("subtotal").textContent = "Rs. " + sub.toLocaleString();
-  document.getElementById("taxAmount").textContent = "Rs. " + Math.round(taxAmt).toLocaleString();
-  document.getElementById("grandTotal").textContent = "Rs. " + Math.round(grand).toLocaleString();
+  const sEl = document.getElementById("subtotal"); if(sEl) sEl.textContent = "Rs. " + sub.toLocaleString();
+  const tEl = document.getElementById("taxAmount"); if(tEl) tEl.textContent = "Rs. " + Math.round(taxAmt).toLocaleString();
+  const gEl = document.getElementById("grandTotal"); if(gEl) gEl.textContent = "Rs. " + Math.round(grand).toLocaleString();
   return {sub, disc, taxAmt, grand};
 }
 
@@ -188,58 +191,37 @@ async function completeOrder(){
   };
   const { error } = await supabaseClient.from("orders").insert([orderData]);
   if(error){ alert("Order could not be saved: " + error.message); return; }
-  try{
-    const localOrder = {
-      id: "local_" + Date.now(),
-      orderNumber: orderNumber,
-      customerName: custName,
-      customerPhone: custPhone || "",
-      orderType: orderTypeVal,
-      tableNumber: tableNo || "",
-      items: cart.map(i=>({ name: i.name, optionName: i.variant||"", price: Number(i.price), quantity: (i.qty||i.quantity||1), qty: (i.qty||i.quantity||1) })),
-      subtotal: sub,
-      discount: disc,
-      taxAmount: taxAmt,
-      taxRate: Number(document.getElementById("taxRate")?.value || 0),
-      grandTotal: grand,
-      total: grand,
-      paymentMethod: selectedPayment,
-      payment_method: selectedPayment,
-      status: "pending",
-      date: nowISO,
-      created_at: nowISO,
-      createdAt: nowISO
-    };
-    const existing = JSON.parse(localStorage.getItem("restaurantpro_orders") || "[]");
-    existing.unshift(localOrder);
-    localStorage.setItem("restaurantpro_orders", JSON.stringify(existing));
-  }catch(e){ console.log("Local save failed", e); }
 
-  // Print Thermal Receipt - Cart clear karne se PEHLE print karo
-  printCurrentBill(orderData, cart);
+  // FIX: Local me save NAHI kar rahe - Warna Order Double ho jata tha
+  // Orders page sirf Supabase se Order layega, is liye Duplicate khatam
+
+  const cartCopy = JSON.parse(JSON.stringify(cart));
+  const totalsCopy = {sub, disc, taxAmt, grand};
+  printCurrentBill({...orderData, orderNumber: orderNumber}, cartCopy, totalsCopy);
   alert("Order Completed! Sent to Kitchen. Total: Rs. " + Math.round(grand).toLocaleString());
   clearCart();
   document.getElementById("customerName").value="";
   document.getElementById("customerPhone").value="";
+  const dEl = document.getElementById("discount"); if(dEl) dEl.value = 0;
 }
 
-// PRINT - FIXED: Thermal Receipt 80mm - Jaisa Restaurant me milta hai
-function printCurrentBill(lastOrder, cartSnapshot){
+// PRINT - Thermal Receipt 80mm - Jaisa Restaurant me milta hai
+function printCurrentBill(lastOrder, cartSnapshot, totalsCopy){
   const useCart = cartSnapshot || cart;
   const order = lastOrder || {
     customer_name: document.getElementById("customerName")?.value || "Walk-in",
     table_no: document.getElementById("tableNumber")?.value || "-",
     order_type: document.getElementById("orderType")?.value || "",
-    payment_method: selectedPayment
+    payment_method: selectedPayment,
+    orderNumber: "ORD-" + Date.now().toString().slice(-6)
   };
   if(useCart.length===0 && !lastOrder){ alert("Please add items first"); return; }
-  const {sub, disc, taxAmt, grand} = updateBill();
-  // Agar cartSnapshot hai to us se totals lo, warna updateBill se
-  let finalSub = sub, finalDisc = disc, finalTax = taxAmt, finalGrand = grand;
-  if(cartSnapshot){
-    finalSub = cartSnapshot.reduce((s,i)=>s+i.price*(i.qty||i.quantity||1),0);
-    finalTax = (finalSub - finalDisc) * Number(document.getElementById("taxRate")?.value || 0) / 100;
-    finalGrand = finalSub - finalDisc + finalTax;
+  let finalSub, finalDisc, finalTax, finalGrand;
+  if(totalsCopy){
+    finalSub = totalsCopy.sub; finalDisc = totalsCopy.disc; finalTax = totalsCopy.taxAmt; finalGrand = totalsCopy.grand;
+  } else {
+    const b = updateBill();
+    finalSub = b.sub; finalDisc = b.disc; finalTax = b.taxAmt; finalGrand = b.grand;
   }
   const restName = localStorage.getItem("restaurantpro_restaurant_name") || localStorage.getItem("restaurant_name") || "RestaurantPro";
   const restLogo = localStorage.getItem("restaurantpro_restaurant_logo") || localStorage.getItem("restaurant_logo") || localStorage.getItem("restaurantpro_logo") || localStorage.getItem("restaurantLogo") || "";
@@ -258,7 +240,7 @@ function printCurrentBill(lastOrder, cartSnapshot){
   billWindow.document.write(`<!DOCTYPE html><html><head><title>${restName} Bill</title><style>
     @page{ size:80mm auto; margin:0; }
     *{box-sizing:border-box}
-    body{font-family:'Courier New',monospace;width:300px;margin:0 auto;padding:8px;color:#000;font-size:12px}
+    body{font-family:'Courier New',monospace;width:80mm;margin:0 auto;padding:8px;color:#000;font-size:12px;background:#fff}
     .logo-wrap{text-align:center;margin-bottom:4px}.logo-wrap img{width:60px;height:60px;object-fit:cover;border-radius:50%}
     .restaurant-name{text-align:center;font-size:18px;font-weight:bold;margin:2px 0}
     .restaurant-subtitle{text-align:center;color:#333;font-size:10px;line-height:1.4;margin-bottom:8px}
@@ -272,13 +254,13 @@ function printCurrentBill(lastOrder, cartSnapshot){
     .total{display:flex;justify-content:space-between;padding:4px 0;font-size:12px}
     .grand{border-top:1px solid #000;padding-top:8px;margin-top:4px;font-size:16px;font-weight:bold}
     .thank{text-align:center;margin-top:16px;color:#000;font-size:11px;line-height:1.5}
-    @media print{ body{width:100%;padding:0} }
+    @media print{ body{width:80mm;padding:0;margin:0} }
   </style></head><body>
     ${finalLogo ? `<div class="logo-wrap"><img src="${finalLogo}" /></div>` : `<div class="logo-wrap" style="font-size:32px;">🍽️</div>`}
     <div class="restaurant-name">${restName}</div>
     <div class="restaurant-subtitle">Restaurant Management ${restPhone ? "<br>"+restPhone : ""} ${restAddress ? "<br>"+restAddress : ""}</div>
     <div class="line"></div>
-    <div class="info">Customer: ${order.customer_name}<br>
+    <div class="info">Order: ${order.orderNumber || ""}<br>Customer: ${order.customer_name}<br>
     Table: ${order.table_no || "-"} | Type: ${order.order_type}<br>
     Date: ${new Date().toLocaleString("en-PK")}<br>
     Payment: ${order.payment_method}</div>
